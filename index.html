@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>💕 情侣大富翁 - Monopoly Love</title>
+
+<!-- 微信 JS-SDK CDN -->
+<script src="https://res.wx.qq.com/open/js/jweixin-1.6.0.js"></script>
+
+<style>
+/* ========== 全局重置 & 基础样式 ========== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --pink-light: #FFE4E1;
+  --lavender: #E6E6FA;
+  --pink: #FFB6C1;
+  --pink-deep: #FF69B4;
+  --purple: #C9B1FF;
+  --gold: #FFD700;
+  --white: #FFFFFF;
+  --text: #5D4E6D;
+  --text-dark: #3D2C5E;
+  --card-bg: rgba(255,255,255,0.92);
+  --shadow: 0 4px 16px rgba(180,140,200,0.25);
+  --danger: #FF6B6B;
+  --success: #4ECDC4;
+  --player1: #FF6B9D;
+  --player2: #6BC5FF;
+  --radius: 16px;
+  --radius-sm: 10px;
+}
+
+html, body {
+  width: 100%; min-height: 100vh;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  background: linear-gradient(135deg, var(--pink-light) 0%, var(--lavender) 50%, #FFF0F5 100%);
+  color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  display: flex; justify-content: center; align-items: flex-start;
+}
+
+/* 主容器：移动端优先，最大宽度 428px */
+#app {
+  width: 100%; max-width: 428px; min-height: 100vh;
+  padding: 12px 10px 24px;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 10px;
+}
+
+/* ========== 标题 ========== */
+.game-title {
+  font-size: 22px; font-weight: 800; color: var(--text-dark);
+  letter-spacing: 1px; text-align: center;
+  background: linear-gradient(135deg, var(--pink-deep), #C084FC);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ========== 玩家信息面板 ========== */
+.players-panel {
+  width: 100%; display: flex; gap: 10px;
+}
+
+.player-card {
+  flex: 1; border-radius: var(--radius);
+  padding: 10px 8px; display: flex; align-items: center; gap: 8px;
+  background: var(--card-bg); box-shadow: var(--shadow);
+  transition: all 0.35s ease;
+  border: 3px solid transparent;
+  position: relative; overflow: hidden;
+}
+.player-card.active {
+  border-color: var(--gold);
+  box-shadow: 0 0 20px rgba(255,215,0,0.45), 0 4px 16px rgba(180,140,200,0.25);
+  transform: scale(1.03);
+}
+.player-card.p1 { --accent: var(--player1); }
+.player-card.p2 { --accent: var(--player2); }
+
+.player-avatar {
+  width: 44px; height: 44px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--pink-light), var(--lavender));
+}
+
+.player-info { flex: 1; min-width: 0; }
+.player-name { font-size: 14px; font-weight: 700; color: var(--text-dark); }
+.player-gold { font-size: 16px; font-weight: 800; color: #E8A000; }
+.player-gold.low { color: var(--danger); animation: pulse-warn 0.8s ease-in-out infinite; }
+.player-pos { font-size: 11px; color: #999; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.turn-badge {
+  position: absolute; top: -12px; right: -12px;
+  background: var(--gold); color: #5D4E00; font-size: 10px; font-weight: 800;
+  padding: 3px 7px; border-radius: 12px;
+  opacity: 0; transform: scale(0.5); transition: all 0.3s ease;
+}
+.player-card.active .turn-badge { opacity: 1; transform: scale(1); }
+
+@keyframes pulse-warn {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+/* ========== Canvas 棋盘容器 ========== */
+.board-container {
+  width: 100%; aspect-ratio: 1 / 1;
+  max-height: 60vh; position: relative;
+  border-radius: var(--radius); overflow: hidden;
+  box-shadow: var(--shadow);
+}
+#boardCanvas {
+  width: 100%; height: 100%; display: block;
+  background: rgba(255,255,255,0.3);
+}
+
+/* ========== 骰子区域 ========== */
+.dice-area {
+  width: 100%; display: flex; align-items: center; justify-content: center;
+  gap: 16px; padding: 8px 0;
+}
+
+.dice-container {
+  display: flex; gap: 10px;
+}
+
+.dice {
+  width: 56px; height: 56px; border-radius: var(--radius-sm);
+  background: var(--white); box-shadow: var(--shadow);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 32px; font-weight: 900; color: var(--text-dark);
+  transition: transform 0.1s ease;
+  user-select: none;
+}
+.dice.rolling {
+  animation: dice-roll 0.5s ease-out;
+}
+
+@keyframes dice-roll {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(90deg) scale(1.2); }
+  50% { transform: rotate(200deg) scale(0.9); }
+  75% { transform: rotate(310deg) scale(1.15); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+.btn-roll {
+  padding: 14px 28px; border: none; border-radius: 28px;
+  font-size: 16px; font-weight: 700; color: #fff; cursor: pointer;
+  background: linear-gradient(135deg, var(--pink-deep), #C084FC);
+  box-shadow: 0 4px 12px rgba(255,105,180,0.4);
+  transition: all 0.25s ease;
+  -webkit-tap-highlight-color: transparent;
+  white-space: nowrap;
+}
+.btn-roll:active { transform: scale(0.95); opacity: 0.85; }
+.btn-roll:disabled {
+  opacity: 0.5; cursor: not-allowed; transform: none;
+}
+
+/* ========== 操作按钮 ========== */
+.action-btns {
+  width: 100%; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;
+}
+.btn-action {
+  padding: 10px 20px; border: none; border-radius: 22px;
+  font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: all 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn-action:active { transform: scale(0.95); }
+.btn-primary {
+  background: linear-gradient(135deg, var(--success), #45B7AA);
+  color: #fff;
+}
+.btn-secondary {
+  background: linear-gradient(135deg, #FFB6C1, #FF91A4);
+  color: #fff;
+}
+.btn-danger {
+  background: linear-gradient(135deg, var(--danger), #FF8E8E);
+  color: #fff;
+}
+.btn-reset {
+  background: #F0E6F6; color: var(--text); border: 1px solid #DDD;
+}
+
+/* ========== 底部操作栏 ========== */
+.bottom-bar {
+  width: 100%; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
+}
+.btn-share {
+  padding: 10px 20px; border: none; border-radius: 22px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  background: linear-gradient(135deg, #07C160, #06AD56);
+  color: #fff;
+  display: flex; align-items: center; gap: 4px;
+}
+.btn-share:active { transform: scale(0.95); }
+
+/* ========== 消息提示 ========== */
+.toast {
+  position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+  background: var(--text-dark); color: #fff;
+  padding: 10px 24px; border-radius: 24px; font-size: 14px; font-weight: 600;
+  z-index: 999; opacity: 0; pointer-events: none;
+  transition: opacity 0.3s ease;
+  white-space: nowrap;
+}
+.toast.show { opacity: 1; }
+
+/* ========== 模态弹窗 ========== */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+  z-index: 900; display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  opacity: 0; pointer-events: none; transition: opacity 0.3s ease;
+}
+.modal-overlay.show { opacity: 1; pointer-events: auto; }
+
+.modal {
+  background: var(--white); border-radius: 20px; padding: 24px 20px;
+  width: 100%; max-width: 360px; text-align: center;
+  box-shadow: 0 16px 40px rgba(0,0,0,0.2);
+  animation: modal-in 0.35s ease;
+}
+@keyframes modal-in {
+  from { transform: translateY(30px) scale(0.9); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.modal-icon { font-size: 48px; margin-bottom: 8px; }
+.modal-title { font-size: 18px; font-weight: 800; color: var(--text-dark); margin-bottom: 8px; }
+.modal-body { font-size: 14px; color: var(--text); margin-bottom: 16px; line-height: 1.6; }
+.modal-price { font-size: 24px; font-weight: 900; color: #E8A000; }
+.modal-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.modal-btn {
+  padding: 12px 24px; border: none; border-radius: 22px;
+  font-size: 15px; font-weight: 700; cursor: pointer;
+  transition: all 0.2s ease;
+}
+.modal-btn:active { transform: scale(0.95); }
+.modal-btn-primary {
+  background: linear-gradient(135deg, var(--pink-deep), #C084FC);
+  color: #fff;
+}
+.modal-btn-ghost { background: #F5F0FA; color: var(--text); }
+
+/* ========== 胜利弹窗 ========== */
+.win-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+  z-index: 950; display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  opacity: 0; pointer-events: none; transition: opacity 0.4s ease;
+}
+.win-overlay.show { opacity: 1; pointer-events: auto; }
+
+.win-modal {
+  background: var(--white); border-radius: 24px; padding: 32px 24px;
+  width: 100%; max-width: 340px; text-align: center;
+  animation: modal-in 0.5s ease;
+}
+.win-emoji { font-size: 64px; margin-bottom: 12px; }
+.win-title { font-size: 22px; font-weight: 900; color: var(--text-dark); margin-bottom: 8px; }
+.win-sub { font-size: 14px; color: var(--text); margin-bottom: 20px; }
+
+/* ========== 规则说明 ========== */
+.rules-toggle {
+  font-size: 12px; color: #999; cursor: pointer; text-decoration: underline;
+  background: none; border: none; padding: 4px;
+}
+.rules-panel {
+  width: 100%; background: var(--card-bg); border-radius: var(--radius);
+  padding: 14px; font-size: 12px; line-height: 1.8; color: var(--text);
+  display: none; box-shadow: var(--shadow);
+}
+.rules-panel.show { display: block; }
+
+/* ========== 响应式微调 ========== */
+@media (max-width: 374px) {
+  .player-name { font-size: 12px; }
+  .player-gold { font-size: 14px; }
+  .dice { width: 48px; height: 48px; font-size: 26px; }
+  .btn-roll { padding: 12px 20px; font-size: 14px; }
+  .game-title { font-size: 19px; }
+}
+
+@media (min-width: 429px) {
+  #app { padding: 20px 16px 32px; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- 游戏标题 -->
+  <div class="game-title">💕 情侣大富翁 💕</div>
+
+  <!-- 玩家信息面板 -->
+  <div class="players-panel" id="playersPanel">
+    <!-- 动态生成 -->
+  </div>
+
+  <!-- 棋盘 Canvas -->
+  <div class="board-container" id="boardContainer">
+    <canvas id="boardCanvas"></canvas>
+  </div>
+
+  <!-- 当前状态提示 -->
+  <div style="font-size:13px;color:var(--text);text-align:center;min-height:20px;" id="statusText">等待掷骰子...</div>
+
+  <!-- 骰子区域 -->
+  <div class="dice-area">
+    <div class="dice-container">
+      <div class="dice" id="dice1">🎲</div>
+      <div class="dice" id="dice2">🎲</div>
+    </div>
+    <button class="btn-roll" id="btnRoll" onclick="rollDice()">🎯 掷骰子</button>
+  </div>
+
+  <!-- 操作按钮 -->
+  <div class="action-btns" id="actionBtns" style="display:none;"></div>
+
+  <!-- 底部 -->
+  <div class="bottom-bar">
+    <button class="btn-reset btn-action" onclick="resetGame()">🔄 重新开始</button>
+    <button class="btn-share" onclick="shareToWechat()">💚 分享给TA</button>
+  </div>
+
+  <!-- 规则说明 -->
+  <button class="rules-toggle" onclick="toggleRules()">📖 游戏规则</button>
+  <div class="rules-panel" id="rulesPanel">
+    👫 <b>双人轮流</b>掷骰子前进，经过<b>起点</b>获得 💰200<br>
+    🏠 走到<b>无人地块</b>可购买，走到<b>对手地块</b>付租金<br>
+    🎁 走到<b>机会格</b>随机抽卡（甜蜜/吵架）<br>
+    💸 <b>交税</b>格付100，<b>罚款</b>格付150<br>
+    🔒 走到<b>去监狱</b>将移动到监狱并停一回合<br>
+    🏆 一方<b>破产</b>（金币&lt;0）则另一方获胜！
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- 通用模态弹窗 -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal" id="modalBox">
+    <div class="modal-icon" id="modalIcon"></div>
+    <div class="modal-title" id="modalTitle"></div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-actions" id="modalActions"></div>
+  </div>
+</div>
+
+<!-- 胜利弹窗 -->
+<div class="win-overlay" id="winOverlay">
+  <div class="win-modal">
+    <div class="win-emoji" id="winEmoji"></div>
+    <div class="win-title" id="winTitle"></div>
+    <div class="win-sub" id="winSub"></div>
+    <button class="modal-btn modal-btn-primary" onclick="resetGame()">🔄 再来一局</button>
+  </div>
+</div>
+
+<script>
+/* =================================================================
+ * 情侣大富翁 (Monopoly Love) — 完整游戏逻辑
+ * 纯静态单文件，Canvas 渲染环形棋盘，双人轮流
+ * ================================================================= */
+
+// ==================== 棋盘数据定义 ====================
+
+/** 棋盘单元格类型 */
+const CELL_TYPE = {
+  START:    'start',     // 起点
+  PROPERTY: 'property',  // 可购地产（普通）
+  PREMIUM:  'premium',   // 可购地产（特色）
+  CHANCE:   'chance',    // 机会格
+  TAX:      'tax',       // 交税
+  JAIL:     'jail',      // 监狱（探监）
+  PARKING:  'parking',   // 免费停车
+  FINE:     'fine',      // 吵架罚款
+  GO_JAIL:  'go_jail',   // 去监狱
+  FUND:     'fund',      // 旅行基金
+};
+
+/** 32 格棋盘数据 */
+const BOARD_CELLS = [
+  { index: 0,  name: '起点',        type: CELL_TYPE.START,    emoji: '🚀', color: '#FFD700', desc: '经过或停留获得200💰' },
+  { index: 1,  name: '初遇咖啡厅',   type: CELL_TYPE.PROPERTY, emoji: '☕', color: '#D4A574', price: 60,   rentRate: 0.25 },
+  { index: 2,  name: '机会',        type: CELL_TYPE.CHANCE,   emoji: '❓', color: '#FF9F43' },
+  { index: 3,  name: '第一次约会',   type: CELL_TYPE.PROPERTY, emoji: '🌹', color: '#FF6B6B', price: 80,   rentRate: 0.25 },
+  { index: 4,  name: '交税',        type: CELL_TYPE.TAX,      emoji: '💰', color: '#EE5A24', taxAmount: 100 },
+  { index: 5,  name: '电影院',      type: CELL_TYPE.PROPERTY, emoji: '🎬', color: '#2C3E50', price: 100,  rentRate: 0.25 },
+  { index: 6,  name: '牵手纪念日',   type: CELL_TYPE.PROPERTY, emoji: '🤝', color: '#FFB8D0', price: 120,  rentRate: 0.25 },
+  { index: 7,  name: '机会',        type: CELL_TYPE.CHANCE,   emoji: '🎲', color: '#FF9F43' },
+  { index: 8,  name: '游乐场',      type: CELL_TYPE.PREMIUM,  emoji: '🎡', color: '#A29BFE', price: 200,  rentRate: 0.35 },
+  { index: 9,  name: '甜品店',      type: CELL_TYPE.PROPERTY, emoji: '🍰', color: '#FD79A8', price: 140,  rentRate: 0.25 },
+  { index: 10, name: '监狱/探监',   type: CELL_TYPE.JAIL,     emoji: '🔒', color: '#B2BEC3' },
+  { index: 11, name: '心动天台',    type: CELL_TYPE.PREMIUM,  emoji: '💓', color: '#E056A0', price: 250,  rentRate: 0.35 },
+  { index: 12, name: '电玩城',      type: CELL_TYPE.PROPERTY, emoji: '🎮', color: '#6C5CE7', price: 160,  rentRate: 0.25 },
+  { index: 13, name: '机会',        type: CELL_TYPE.CHANCE,   emoji: '💌', color: '#FF9F43' },
+  { index: 14, name: '花店',        type: CELL_TYPE.PROPERTY, emoji: '💐', color: '#FF85A2', price: 180,  rentRate: 0.25 },
+  { index: 15, name: '旅行基金',    type: CELL_TYPE.FUND,     emoji: '✈️', color: '#00B894', fundAmount: 200 },
+  { index: 16, name: '免费停车',    type: CELL_TYPE.PARKING,  emoji: '🅿️', color: '#55EFC4' },
+  { index: 17, name: '海边日落',    type: CELL_TYPE.PREMIUM,  emoji: '🌅', color: '#FDCB6E', price: 300,  rentRate: 0.35 },
+  { index: 18, name: '机会',        type: CELL_TYPE.CHANCE,   emoji: '💫', color: '#FF9F43' },
+  { index: 19, name: '星空露营',    type: CELL_TYPE.PROPERTY, emoji: '⛺', color: '#636E72', price: 220,  rentRate: 0.25 },
+  { index: 20, name: '吵架罚款',    type: CELL_TYPE.FINE,     emoji: '💢', color: '#FF4757', fineAmount: 150 },
+  { index: 21, name: '宠物店',      type: CELL_TYPE.PROPERTY, emoji: '🐾', color: '#F8B500', price: 260,  rentRate: 0.25 },
+  { index: 22, name: '宅家日',      type: CELL_TYPE.PROPERTY, emoji: '🏠', color: '#74B9FF', price: 280,  rentRate: 0.25 },
+  { index: 23, name: '机会',        type: CELL_TYPE.CHANCE,   emoji: '🎁', color: '#FF9F43' },
+  { index: 24, name: '瑜伽馆',      type: CELL_TYPE.PROPERTY, emoji: '🧘', color: '#A8E6CF', price: 300,  rentRate: 0.25 },
+  { index: 25, name: '火锅店',      type: CELL_TYPE.PROPERTY, emoji: '🍲', color: '#E17055', price: 320,  rentRate: 0.25 },
+  { index: 26, name: '去监狱',      type: CELL_TYPE.GO_JAIL,  emoji: '👮', color: '#636E72' },
+  { index: 27, name: '礼物店',      type: CELL_TYPE.PREMIUM,  emoji: '🎀', color: '#FF7675', price: 350,  rentRate: 0.35 },
+  { index: 28, name: '水族馆',      type: CELL_TYPE.PROPERTY, emoji: '🐠', color: '#0984E3', price: 380,  rentRate: 0.25 },
+  { index: 29, name: '机会',        type: CELL_TYPE.CHANCE,   emoji: '🔮', color: '#FF9F43' },
+  { index: 30, name: '婚礼策划',    type: CELL_TYPE.PROPERTY, emoji: '💒', color: '#FDA7DF', price: 400,  rentRate: 0.25 },
+  { index: 31, name: '蜜月旅行',    type: CELL_TYPE.PROPERTY, emoji: '🏖️', color: '#FFC312', price: 400,  rentRate: 0.25 },
+];
+
+// ==================== 机会卡数据 ====================
+
+/** 机会卡：甜蜜类（正值=获得金币）和吵架类（负值=失去金币） */
+const CHANCE_CARDS = [
+  // 甜蜜类 (10张)
+  { text: '女朋友做了爱心早餐 ❤️',  amount: 200, icon: '🍳' },
+  { text: '一起看日出，心情好好！',    amount: 150, icon: '🌄' },
+  { text: '帮对方按摩，好感度 UP！',   amount: 100, icon: '💆' },
+  { text: '收到对方手写情书 💌',      amount: 250, icon: '💌' },
+  { text: '梦幻联动约会，甜蜜暴击！',  amount: 300, icon: '💕' },
+  { text: '对方记得你的奶茶口味！',    amount: 120, icon: '🧋' },
+  { text: '健身互相监督打卡成功！',    amount: 180, icon: '💪' },
+  { text: '一起做了一顿大餐 🍳',      amount: 220, icon: '🍽️' },
+  { text: '收到对方惊喜小礼物 🎁',    amount: 160, icon: '🎁' },
+  { text: '朋友圈官宣甜蜜合影！',      amount: 200, icon: '📸' },
+  // 吵架类 (10张)
+  { text: '忘记纪念日... 💔',          amount: -200, icon: '💔' },
+  { text: '打游戏不理对方！',          amount: -150, icon: '🎮' },
+  { text: '点外卖又选错口味！',        amount: -100, icon: '🥡' },
+  { text: '约会迟到了半小时...',       amount: -180, icon: '⏰' },
+  { text: '朋友圈忘记点赞！',          amount: -80,  icon: '👍' },
+  { text: '偷吃了对方的零食 😅',       amount: -120, icon: '🍪' },
+  { text: '说好减肥又点夜宵！',        amount: -150, icon: '🍜' },
+  { text: '没洗碗被发现了！',          amount: -100, icon: '🧽' },
+  { text: '聊天时走神刷手机...',       amount: -160, icon: '📱' },
+  { text: '纪念日礼物太敷衍！',        amount: -200, icon: '🎁' },
+];
+
+// ==================== 游戏状态 ====================
+
+/** 状态机状态 */
+const STATE = {
+  ROLL_DICE:  'ROLL_DICE',   // 等待掷骰子
+  MOVING:     'MOVING',      // 棋子移动动画中
+  LANDED:     'LANDED',      // 到达目标格，判断事件
+  ACTION:     'ACTION',      // 弹窗交互中（购买/机会卡/支付）
+  NEXT_TURN:  'NEXT_TURN',   // 切换回合
+  GAME_OVER:  'GAME_OVER',   // 游戏结束
+};
+
+/** 全局游戏状态 */
+let gameState = {
+  players: [
+    { id: 0, name: '男友', emoji: '👦', gold: 1500, position: 0, inJail: false, jailTurns: 0, color: 'var(--player1)' },
+    { id: 1, name: '女友', emoji: '👧', gold: 1500, position: 0, inJail: false, jailTurns: 0, color: 'var(--player2)' },
+  ],
+  currentPlayerIndex: 0,       // 当前玩家索引
+  state: STATE.ROLL_DICE,      // 当前状态
+  lastDice: [1, 1],            // 上一次骰子点数
+  properties: {},              // { cellIndex: playerIndex } 地产归属
+  winner: null,                // 获胜者
+  moveAnimId: null,            // 移动动画 ID
+  // 防抖
+  rolling: false,
+};
+
+// ==================== Canvas 渲染 ====================
+
+let canvas, ctx;
+let cellPositions = [];  // 每个格子的 {x, y, w, h}
+let hoveredCell = -1;
+
+/** 初始化 Canvas 尺寸并计算格子位置 */
+function initCanvas() {
+  canvas = document.getElementById('boardCanvas');
+  ctx = canvas.getContext('2d');
+
+  const container = document.getElementById('boardContainer');
+  const size = container.clientWidth;  // 正方形
+
+  // 设置实际像素（HiDPI）
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = size * dpr;
+  canvas.height = size * dpr;
+  canvas.style.width = size + 'px';
+  canvas.style.height = size + 'px';
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.scale(dpr, dpr);
+
+  computeCellPositions(size);
+}
+
+/** 计算 32 格在环形布局中的位置 */
+function computeCellPositions(boardSize) {
+  cellPositions = [];
+  const outer = boardSize;
+  const margin = 4;
+  const inner = outer * 0.42;       // 内圈边长
+  const cornerSize = outer * 0.14;  // 角落格子大小
+  const offset = (outer - inner) / 2; // 环的宽度
+
+  // 四边非角落格子数：底9(含两角) 右7 顶9(含两角) 左7，共计32格
+  // 非角落格数：底7(索引1~7) 右7(索引9~15) 顶7(索引17~23) 左7(索引25~31)
+  // 角落4个：0(左下角) 8(右下角) 16(左上角) 24(右上角)
+  // 7+7+7+7+4 = 32 ✓
+
+  const cellDepth = offset; // 环的深度
+
+  // 四个角
+  // 左上角 = index 16 (免费停车)
+  // 右上角 = index 24 (瑜伽馆) — wait, let me re-check
+
+  // 重新整理：按顺时针
+  // 底边（左→右）：0起点, 1~7(7非角), 8游乐场(右下角)
+  // 右边（下→上）：9~13(5非角), 14花店(右上角)
+  // 顶边（右→左）：15~21(7非角), 22宅家日(左上角)
+  // 左边（上→下）：23~27(5非角), 28水族馆(左下角)
+  // 剩下4个角：8=右下, 14=右上, 22=左上, 28=左下... 
+
+  // Actually, let me just map indices directly. The ring has:
+  // 4 corners: indices 0, 8, 16, 24
+  // 顶边非角: indices 17-23 (7 cells)
+  // 右边非角: indices 9-15 (7 cells, but 9-15... wait)
+  
+  // Let me just use the straightforward mapping:
+  // Side 0 (Bottom, left to right): cells 0-8  → 9 cells (0 and 8 are corners)
+  // Side 1 (Right, bottom to top): cells 9-15  → 7 cells
+  // Side 2 (Top, right to left): cells 16-24   → 9 cells (16 and 24 are corners)
+  // Side 3 (Left, top to bottom): cells 25-31  → 7 cells
+
+  // Actually let me simplify. I'll use a formula for each cell.
+  
+  /*
+   * 布局说明（环形，顺时针）：
+   * 
+   *   16(左上角)  ← 17 18 19 20 21 22 23 ← 24(右上角)
+   *   ↓                                        ↑
+   *   25                                      15
+   *   26                                      14
+   *   27                                      13
+   *   28                                      12
+   *   29                                      11
+   *   30                                      10
+   *   31                                      9
+   *   ↓                                        ↑
+   *   0(左下角)   → 1 2 3 4 5 6 7 → 8(右下角)
+   *
+   * 注意：底边左→右，右边下→上，顶边右→左，左边上→下（顺时针）
+   */
+
+  const botNonCorner = 7; // indices 1-7
+  const rightNonCorner = 5; // indices 9-13  (wait, 9,10,11,12,13 = 5)
+  
+  // Hmm, let me reconsider. 右下角=8, then 9,10,11,12,13,14,15. That's 7 cells. 
+  // But right side should have 7 cells including corners. So non-corner = 5. OK so 9,10,11,12,13 = 5 non-corner, then 14,15 are... 
+  
+  // Wait, cell 14 = 花店 (RIGHT side, non-corner)
+  // Cell 15 = 旅行基金 (RIGHT side, non-corner)
+  // So right side: 9,10,11,12,13,14,15 = 7 non-corner cells? But with corner 8 (bottom-right) and corner 16 (top-left)... 
+  // The right side goes from bottom-right corner to top-left corner. That's cells 8(corner) → 9-15(non-corner, 7 cells) → 16(corner)
+  // 7 non-corner on right side. But earlier I said right has 7 total...
+  
+  // Let me just define it clearly:
+  // Bottom: 0(corner) → [1,2,3,4,5,6,7](7 non-corner) → 8(corner) → total 9 cells
+  // Right:  8(corner) → [9,10,11,12,13,14,15](7 non-corner) → 16(corner) → total 9 cells (but corner 8 and 16 counted elsewhere)
+  // Wait, the spec says 9+7+9+7=32:
+  // Bottom: 9 cells (indices 0-8, including both corners 0 and 8)
+  // Right: 7 cells (indices 9-15, no corners)
+  // Top: 9 cells (indices 16-24, including both corners 16 and 24)
+  // Left: 7 cells (indices 25-31, no corners)
+  
+  // OK that works!
+
+  const botCellW = (outer - 2 * cornerSize) / 7; // 底边7非角
+  const rightCellH = (outer - 2 * cornerSize) / 7; // 右边7非角
+  const topCellW = (outer - 2 * cornerSize) / 7; // 顶边7非角
+  const leftCellH = (outer - 2 * cornerSize) / 7; // 左边7非角
+
+  for (let i = 0; i < 32; i++) {
+    let x, y, w, h;
+
+    if (i === 0) {
+      // 左下角 (起点)
+      x = margin; y = outer - cornerSize - margin;
+      w = cornerSize; h = cornerSize;
+    } else if (i >= 1 && i <= 7) {
+      // 底边非角，左→右
+      const idx = i - 1;
+      x = margin + cornerSize + idx * botCellW;
+      y = outer - cellDepth - margin;
+      w = botCellW; h = cellDepth;
+    } else if (i === 8) {
+      // 右下角 (游乐场)
+      x = outer - cornerSize - margin; y = outer - cornerSize - margin;
+      w = cornerSize; h = cornerSize;
+    } else if (i >= 9 && i <= 15) {
+      // 右边非角，下→上
+      const idx = i - 9;
+      x = outer - cellDepth - margin;
+      y = outer - cornerSize - margin - (idx + 1) * rightCellH;
+      w = cellDepth; h = rightCellH;
+    } else if (i === 16) {
+      // 右上角 (免费停车) — Wait, in my mapping top goes right-to-left, so 16 is top-right corner
+      x = outer - cornerSize - margin; y = margin;
+      w = cornerSize; h = cornerSize;
+    } else if (i >= 17 && i <= 23) {
+      // 顶边非角，右→左
+      const idx = i - 17;
+      x = outer - cornerSize - margin - (idx + 1) * topCellW;
+      y = margin;
+      w = topCellW; h = cellDepth;
+    } else if (i === 24) {
+      // 左上角 (瑜伽馆)
+      x = margin; y = margin;
+      w = cornerSize; h = cornerSize;
+    } else if (i >= 25 && i <= 31) {
+      // 左边非角，上→下
+      const idx = i - 25;
+      x = margin;
+      y = margin + cornerSize + idx * leftCellH;
+      w = cellDepth; h = leftCellH;
+    }
+
+    cellPositions[i] = { x, y, w, h };
+  }
+}
+
+/** 绘制整个棋盘 */
+function drawBoard(hoverIdx = -1) {
+  if (!ctx) return;
+  const size = canvas.width / (Math.min(window.devicePixelRatio || 1, 2));
+
+  // 清空
+  ctx.clearRect(0, 0, size, size);
+
+  // 绘制中心区域
+  const innerMargin = size * 0.18;
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  roundRect(ctx, innerMargin, innerMargin, size - 2 * innerMargin, size - 2 * innerMargin, 14);
+  ctx.fill();
+
+  // 中心标题
+  ctx.fillStyle = '#5D4E6D';
+  ctx.font = `bold ${size * 0.045}px "PingFang SC","Microsoft YaHei",sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('💕 情侣大富翁', size / 2, size / 2 - size * 0.025);
+  ctx.font = `${size * 0.032}px "PingFang SC","Microsoft YaHei",sans-serif`;
+  ctx.fillText('掷骰子开始吧！', size / 2, size / 2 + size * 0.03);
+
+  // 绘制每格
+  for (let i = 0; i < 32; i++) {
+    drawCell(i, hoverIdx === i);
+  }
+
+  // 绘制玩家棋子
+  drawPlayers();
+}
+
+/** 绘制单个格子 */
+function drawCell(index, isHovered) {
+  const cell = BOARD_CELLS[index];
+  const pos = cellPositions[index];
+  if (!pos) return;
+
+  const { x, y, w, h } = pos;
+  const isCorner = (index === 0 || index === 8 || index === 16 || index === 24);
+
+  // 背景色
+  let bgColor = cell.color || '#E8E8E8';
+  // 被拥有则叠加拥有者颜色条
+  const owner = gameState.properties[index];
+  const ownerColor = owner !== undefined
+    ? (owner === 0 ? 'rgba(255,107,157,0.35)' : 'rgba(107,197,255,0.35)')
+    : null;
+
+  // 绘制格子背景
+  ctx.fillStyle = isHovered ? lightenColor(bgColor, 30) : bgColor;
+  roundRect(ctx, x, y, w, h, isCorner ? 10 : 4);
+  ctx.fill();
+
+  // 拥有者覆盖色
+  if (ownerColor) {
+    ctx.fillStyle = ownerColor;
+    roundRect(ctx, x, y, w, h, isCorner ? 10 : 4);
+    ctx.fill();
+  }
+
+  // 格子边框
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, x, y, w, h, isCorner ? 10 : 4);
+  ctx.stroke();
+
+  // hover 高亮
+  if (isHovered) {
+    ctx.strokeStyle = '#FFD700';
+    ctx.lineWidth = 2.5;
+    roundRect(ctx, x, y, w, h, isCorner ? 10 : 4);
+    ctx.stroke();
+  }
+
+  // 格子内文字
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const fontSize = Math.min(w, h) * (isCorner ? 0.5 : 0.38);
+
+  // Emoji
+  ctx.font = `${fontSize}px "PingFang SC","Microsoft YaHei",sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(cell.emoji, cx, isCorner ? cy - fontSize * 0.2 : cy - fontSize * 0.35);
+
+  // 名称（非角落格可缩小）
+  if (isCorner) {
+    ctx.font = `bold ${fontSize * 0.55}px "PingFang SC","Microsoft YaHei",sans-serif`;
+    ctx.fillStyle = '#3D2C5E';
+    ctx.fillText(cell.name, cx, cy + fontSize * 0.7);
+  }
+
+  // 价格标签（地产类）
+  if ((cell.type === CELL_TYPE.PROPERTY || cell.type === CELL_TYPE.PREMIUM) && cell.price) {
+    ctx.font = `${fontSize * 0.45}px "PingFang SC","Microsoft YaHei",sans-serif`;
+    ctx.fillStyle = '#5D4E6D';
+    ctx.fillText('💰' + cell.price, cx, cy + fontSize * 0.5);
+  }
+
+  // 拥有者小圆点
+  if (owner !== undefined) {
+    ctx.fillStyle = owner === 0 ? '#FF6B9D' : '#6BC5FF';
+    ctx.beginPath();
+    ctx.arc(x + w - 7, y + 7, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** 绘制两个玩家的棋子 */
+function drawPlayers() {
+  for (let pi = 0; pi < 2; pi++) {
+    const player = gameState.players[pi];
+    const pos = cellPositions[player.position];
+    if (!pos) continue;
+
+    const { x, y, w, h } = pos;
+    // 两个玩家并排放在格子中央偏下
+    const offsetX = pi === 0 ? -w * 0.15 : w * 0.15;
+    const px = x + w / 2 + offsetX;
+    const py = y + h * 0.65;
+
+    // 阴影
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.arc(px + 1, py + 1, w * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 棋子背景
+    const isActive = gameState.currentPlayerIndex === pi && gameState.state !== STATE.GAME_OVER;
+    const gradient = ctx.createRadialGradient(px - w*0.03, py - w*0.04, w*0.02, px, py, w*0.17);
+    gradient.addColorStop(0, '#FFFFFF');
+    gradient.addColorStop(1, pi === 0 ? '#FF6B9D' : '#6BC5FF');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(px, py, w * 0.17, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 当前玩家光圈
+    if (isActive) {
+      ctx.strokeStyle = '#FFD700';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, w * 0.21, 0, Math.PI * 2);
+      ctx.setLineDash([3, 2]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1;
+    }
+
+    // 棋子 emoji
+    ctx.font = `${w * 0.22}px "PingFang SC","Microsoft YaHei",sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(player.emoji, px, py);
+  }
+}
+
+/** 圆角矩形辅助 */
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+
+/** 颜色变亮 */
+function lightenColor(hex, amount) {
+  const num = parseInt(hex.replace('#', ''), 16);
+  const r = Math.min(255, (num >> 16) + amount);
+  const g = Math.min(255, ((num >> 8) & 0x00FF) + amount);
+  const b = Math.min(255, (num & 0x0000FF) + amount);
+  return `rgb(${r},${g},${b})`;
+}
+
+// ==================== UI 更新 ====================
+
+/** 更新玩家信息面板 */
+function updatePlayerPanel() {
+  const panel = document.getElementById('playersPanel');
+  const cp = gameState.currentPlayerIndex;
+  let html = '';
+  for (let i = 0; i < 2; i++) {
+    const p = gameState.players[i];
+    const isActive = i === cp && gameState.state !== STATE.GAME_OVER;
+    const goldClass = p.gold < 300 ? ' low' : '';
+    const cell = BOARD_CELLS[p.position];
+    html += `
+      <div class="player-card p${i+1}${isActive ? ' active' : ''}">
+        <div class="player-avatar">${p.emoji}</div>
+        <div class="player-info">
+          <div class="player-name">${p.name}</div>
+          <div class="player-gold${goldClass}">💰 ${p.gold}</div>
+          <div class="player-pos">📍 ${cell ? cell.name : '起点'}</div>
+        </div>
+        <div class="turn-badge">当前</div>
+        ${p.inJail ? '<div style="position:absolute;bottom:4px;right:8px;font-size:10px;color:#FF4757;">🔒 监禁中</div>' : ''}
+      </div>`;
+  }
+  panel.innerHTML = html;
+}
+
+/** 更新状态文字 */
+function setStatus(text) {
+  document.getElementById('statusText').textContent = text;
+}
+
+/** 更新骰子显示 */
+function updateDice(d1, d2) {
+  const diceFaces = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  document.getElementById('dice1').textContent = diceFaces[d1] || '🎲';
+  document.getElementById('dice2').textContent = diceFaces[d2] || '🎲';
+}
+
+/** 显示 Toast */
+function showToast(msg, duration = 2000) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toast._timeout);
+  toast._timeout = setTimeout(() => toast.classList.remove('show'), duration);
+}
+
+/** 显示模态弹窗 */
+function showModal(icon, title, body, actions) {
+  const overlay = document.getElementById('modalOverlay');
+  document.getElementById('modalIcon').textContent = icon;
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalBody').innerHTML = body;
+  const actionsDiv = document.getElementById('modalActions');
+  actionsDiv.innerHTML = '';
+  actions.forEach(a => {
+    const btn = document.createElement('button');
+    btn.className = 'modal-btn ' + (a.cls || 'modal-btn-primary');
+    btn.textContent = a.text;
+    btn.addEventListener('click', () => {
+      hideModal();
+      if (a.callback) a.callback();
+    });
+    actionsDiv.appendChild(btn);
+  });
+  overlay.classList.add('show');
+}
+
+/** 隐藏模态弹窗 */
+function hideModal() {
+  document.getElementById('modalOverlay').classList.remove('show');
+}
+
+/** 显示胜利弹窗 */
+function showWin(winner) {
+  gameState.state = STATE.GAME_OVER;
+  gameState.winner = winner;
+  const overlay = document.getElementById('winOverlay');
+  document.getElementById('winEmoji').textContent = winner === 0 ? '👦🎉' : '👧🎉';
+  document.getElementById('winTitle').textContent = gameState.players[winner].name + ' 获胜！';
+  document.getElementById('winSub').textContent =
+    gameState.players[winner].name + ' 凭借精明的经营赢得了这场爱情大富翁！\n' +
+    gameState.players[1 - winner].name + ' 虽然破产了，但爱情不分输赢 💕';
+  overlay.classList.add('show');
+  updatePlayerPanel();
+  drawBoard();
+  setStatus('游戏结束！🏆 ' + gameState.players[winner].name + ' 获胜！');
+  document.getElementById('btnRoll').disabled = true;
+  saveGame();
+}
+
+// ==================== 游戏逻辑 ====================
+
+/** 掷骰子 */
+function rollDice() {
+  if (gameState.rolling) return;
+  if (gameState.state !== STATE.ROLL_DICE) return;
+  if (gameState.state === STATE.GAME_OVER) return;
+
+  const player = gameState.players[gameState.currentPlayerIndex];
+
+  // 监狱中
+  if (player.inJail) {
+    player.jailTurns++;
+    if (player.jailTurns >= 2) {
+      // 出狱
+      player.inJail = false;
+      player.jailTurns = 0;
+      showToast(player.emoji + ' ' + player.name + ' 出狱啦！', 2000);
+      updatePlayerPanel();
+      // 继续正常掷骰子
+    } else {
+      showToast(player.emoji + ' ' + player.name + ' 还在监狱中...（下回合自动出狱）', 2000);
+      advanceToNextTurn();
+      return;
+    }
+  }
+
+  gameState.rolling = true;
+  document.getElementById('btnRoll').disabled = true;
+  gameState.state = STATE.MOVING;
+
+  // 骰子动画
+  const dice1El = document.getElementById('dice1');
+  const dice2El = document.getElementById('dice2');
+  dice1El.classList.add('rolling');
+  dice2El.classList.add('rolling');
+
+  // 随机骰子点数
+  const d1 = Math.floor(Math.random() * 6) + 1;
+  const d2 = Math.floor(Math.random() * 6) + 1;
+  gameState.lastDice = [d1, d2];
+
+  // 动画中快速切换点数
+  let animCount = 0;
+  const animInterval = setInterval(() => {
+    const rd1 = Math.floor(Math.random() * 6) + 1;
+    const rd2 = Math.floor(Math.random() * 6) + 1;
+    updateDice(rd1, rd2);
+    animCount++;
+    if (animCount >= 8) {
+      clearInterval(animInterval);
+      updateDice(d1, d2);
+      dice1El.classList.remove('rolling');
+      dice2El.classList.remove('rolling');
+      // 开始移动
+      movePlayer(player, d1 + d2);
+    }
+  }, 70);
+}
+
+/** 移动玩家棋子（带动画） */
+function movePlayer(player, steps) {
+  const startPos = player.position;
+  const targetPos = (startPos + steps) % 32;
+
+  setStatus(player.emoji + ' ' + player.name + ' 移动中... 🎯 ' + steps + '步');
+
+  // 检查是否经过起点
+  let passedStart = false;
+  if (startPos + steps >= 32) {
+    passedStart = true;
+  }
+
+  // 动画：逐格移动
+  let currentStep = 0;
+  const totalSteps = steps;
+  const stepDelay = 180; // 每步动画时长
+
+  function animateStep() {
+    if (currentStep < totalSteps) {
+      currentStep++;
+      const intermediatePos = (startPos + currentStep) % 32;
+      player.position = intermediatePos;
+      drawBoard();
+      updatePlayerPanel();
+
+      // 经过起点特效
+      if (passedStart && intermediatePos === 0 && currentStep < totalSteps) {
+        showToast('🎉 经过起点！获得 200 💰', 1500);
+      }
+
+      gameState.moveAnimId = setTimeout(animateStep, stepDelay);
+    } else {
+      // 移动完成
+      if (passedStart && targetPos !== 0) {
+        player.gold += 200;
+        showToast(player.emoji + ' 经过起点获得 +200 💰', 2000);
+      }
+      player.position = targetPos;
+      drawBoard();
+      updatePlayerPanel();
+      onPlayerLanded(player);
+    }
+  }
+
+  animateStep();
+}
+
+/** 玩家到达目标格 */
+function onPlayerLanded(player) {
+  const cell = BOARD_CELLS[player.position];
+  gameState.state = STATE.LANDED;
+
+  setStatus(player.emoji + ' 到达：' + cell.name);
+
+  switch (cell.type) {
+    case CELL_TYPE.START:
+      // 起点：奖励
+      player.gold += 200;
+      showToast('🎉 到达起点！获得 +200 💰', 2000);
+      updatePlayerPanel();
+      drawBoard();
+      setTimeout(() => advanceToNextTurn(), 800);
+      break;
+
+    case CELL_TYPE.PROPERTY:
+    case CELL_TYPE.PREMIUM:
+      handlePropertyLanding(player, cell);
+      break;
+
+    case CELL_TYPE.CHANCE:
+      handleChanceCard(player);
+      break;
+
+    case CELL_TYPE.TAX:
+      player.gold -= cell.taxAmount;
+      showModal('💰', '交税！', `缴纳 ${cell.taxAmount} 金币`, [
+        { text: '😢 好吧', cls: 'modal-btn-primary', callback: () => {
+          updatePlayerPanel(); drawBoard(); checkBankruptcy();
+          if (gameState.state !== STATE.GAME_OVER) advanceToNextTurn();
+        }}
+      ]);
+      break;
+
+    case CELL_TYPE.JAIL:
+      showToast('🔒 只是探监，不用坐牢~', 2000);
+      setTimeout(() => advanceToNextTurn(), 800);
+      break;
+
+    case CELL_TYPE.PARKING:
+      showToast('🅿️ 免费停车，休息一下~', 2000);
+      setTimeout(() => advanceToNextTurn(), 800);
+      break;
+
+    case CELL_TYPE.FINE:
+      player.gold -= cell.fineAmount;
+      showModal('💢', '吵架罚款！', `被罚款 ${cell.fineAmount} 金币...`, [
+        { text: '😢 认罚', cls: 'modal-btn-primary', callback: () => {
+          updatePlayerPanel(); drawBoard(); checkBankruptcy();
+          if (gameState.state !== STATE.GAME_OVER) advanceToNextTurn();
+        }}
+      ]);
+      break;
+
+    case CELL_TYPE.GO_JAIL:
+      player.position = 10; // 移动到监狱
+      player.inJail = true;
+      player.jailTurns = 0;
+      showModal('👮', '去监狱！', '被送去监狱反省一回合...', [
+        { text: '🔒 知道了', cls: 'modal-btn-primary', callback: () => {
+          updatePlayerPanel(); drawBoard();
+          advanceToNextTurn();
+        }}
+      ]);
+      break;
+
+    case CELL_TYPE.FUND:
+      player.gold -= cell.fundAmount;
+      showModal('✈️', '旅行基金！', `为甜蜜旅行存钱，支出 ${cell.fundAmount} 金币`, [
+        { text: '✈️ 期待旅行！', cls: 'modal-btn-primary', callback: () => {
+          updatePlayerPanel(); drawBoard(); checkBankruptcy();
+          if (gameState.state !== STATE.GAME_OVER) advanceToNextTurn();
+        }}
+      ]);
+      break;
+
+    default:
+      setTimeout(() => advanceToNextTurn(), 600);
+  }
+}
+
+/** 处理地产登陆 */
+function handlePropertyLanding(player, cell) {
+  const owner = gameState.properties[cell.index];
+
+  if (owner === undefined) {
+    // 无人拥有 — 购买选项
+    const rent = Math.floor(cell.price * cell.rentRate);
+    if (player.gold >= cell.price) {
+      // 钱够，询问是否购买
+      gameState.state = STATE.ACTION;
+      showModal(cell.emoji, cell.name + ' (无人拥有)',
+        `<div>价格：<span class="modal-price">💰 ${cell.price}</span></div>
+         <div style="font-size:12px;color:#999;">租金：${rent}/次 · ${cell.type === CELL_TYPE.PREMIUM ? '特色地产 35%租金' : '普通地产 25%租金'}</div>
+         <div style="margin-top:6px;">你的余额：💰 ${player.gold}</div>`,
+        [
+          { text: '🏠 购买', cls: 'modal-btn-primary', callback: () => {
+            player.gold -= cell.price;
+            gameState.properties[cell.index] = player.id;
+            showToast('🎉 成功购买 ' + cell.name + '！', 2000);
+            updatePlayerPanel(); drawBoard(); saveGame();
+            checkBankruptcy();
+            if (gameState.state !== STATE.GAME_OVER) advanceToNextTurn();
+          }},
+          { text: '跳过', cls: 'modal-btn-ghost', callback: () => {
+            checkBankruptcy();
+            if (gameState.state !== STATE.GAME_OVER) advanceToNextTurn();
+          }}
+        ]);
+    } else {
+      // 钱不够
+      showModal(cell.emoji, cell.name,
+        `<div>价格：<span class="modal-price">💰 ${cell.price}</span></div>
+         <div style="color:#FF6B6B;">金币不足，无法购买 😢</div>`,
+        [{ text: '继续', cls: 'modal-btn-primary', callback: () => {
+          checkBankruptcy();
+          if (gameState.state !== STATE.GAME_OVER) advanceToNextTurn();
+        }}]);
+    }
+  } else if (owner !== player.id) {
+    // 对手的地产 — 付租金
+    const rent = Math.floor(cell.price * cell.rentRate);
+    gameState.state = STATE.ACTION;
+    const ownerName = gameState.players[owner].name;
+    showModal('💸', '支付租金！',
+      `${ownerName} 的 ${cell.name}<br>
+       <span class="modal-price">💰 -${rent}</span>`,
+      [{ text: '😢 好吧', cls: 'modal-btn-primary', callback: () => {
+        player.gold -= rent;
+        gameState.players[owner].gold += rent;
+        showToast('支付 ' + ownerName + ' 租金 ' + rent + ' 💰', 2000);
+        updatePlayerPanel(); drawBoard(); saveGame();
+        checkBankruptcy();
+        if (gameState.state !== STATE.GAME_OVER) advanceToNextTurn();
+      }}]);
+  } else {
+    // 自己的地产
+    showToast('🏠 这是你自己的地产~', 1500);
+    setTimeout(() => advanceToNextTurn(), 600);
+  }
+}
+
+/** 处理机会卡 */
+function handleChanceCard(player) {
+  gameState.state = STATE.ACTION;
+  // 随机抽卡
+  const cardIndex = Math.floor(Math.random() * CHANCE_CARDS.length);
+  const card = CHANCE_CARDS[cardIndex];
+  const isGood = card.amount > 0;
+
+  player.gold += card.amount;
+
+  showModal(card.icon, isGood ? '🎁 甜蜜事件！' : '💔 吵架事件！',
+    `${card.text}<br>
+     <span class="modal-price" style="color:${isGood ? '#4ECDC4' : '#FF6B6B'}">
+       ${isGood ? '+' : ''}${card.amount} 💰
+     </span>`,
+    [{ text: isGood ? '😊 开心！' : '😢 知道了', cls: 'modal-btn-primary', callback: () => {
+      updatePlayerPanel(); drawBoard(); saveGame();
+      checkBankruptcy();
+      if (gameState.state !== STATE.GAME_OVER) advanceToNextTurn();
+    }}]);
+}
+
+/** 检查破产 */
+function checkBankruptcy() {
+  for (let i = 0; i < 2; i++) {
+    if (gameState.players[i].gold < 0) {
+      gameState.state = STATE.GAME_OVER;
+      showWin(1 - i);
+      return;
+    }
+  }
+}
+
+/** 切换到下一个玩家 */
+function advanceToNextTurn() {
+  if (gameState.state === STATE.GAME_OVER) return;
+
+  gameState.currentPlayerIndex = 1 - gameState.currentPlayerIndex;
+  gameState.state = STATE.ROLL_DICE;
+  gameState.rolling = false;
+
+  document.getElementById('btnRoll').disabled = false;
+  setStatus('轮到 ' + gameState.players[gameState.currentPlayerIndex].emoji + ' '
+    + gameState.players[gameState.currentPlayerIndex].name + ' 掷骰子');
+
+  updatePlayerPanel();
+  drawBoard();
+  saveGame();
+}
+
+/** 重置游戏 */
+function resetGame() {
+  // 清除移动动画
+  if (gameState.moveAnimId) clearTimeout(gameState.moveAnimId);
+
+  gameState = {
+    players: [
+      { id: 0, name: '男友', emoji: '👦', gold: 1500, position: 0, inJail: false, jailTurns: 0, color: 'var(--player1)' },
+      { id: 1, name: '女友', emoji: '👧', gold: 1500, position: 0, inJail: false, jailTurns: 0, color: 'var(--player2)' },
+    ],
+    currentPlayerIndex: 0,
+    state: STATE.ROLL_DICE,
+    lastDice: [1, 1],
+    properties: {},
+    winner: null,
+    moveAnimId: null,
+    rolling: false,
+  };
+
+  document.getElementById('btnRoll').disabled = false;
+  document.getElementById('winOverlay').classList.remove('show');
+  document.getElementById('modalOverlay').classList.remove('show');
+  updateDice(1, 1);
+  updatePlayerPanel();
+  drawBoard();
+  setStatus('新游戏！' + gameState.players[0].emoji + ' ' + gameState.players[0].name + ' 先掷骰子');
+  saveGame();
+}
+
+// ==================== LocalStorage ====================
+
+const STORAGE_KEY = 'monopoly_love_save';
+
+function saveGame() {
+  try {
+    const data = JSON.parse(JSON.stringify(gameState));
+    // 不保存函数引用和动画 ID
+    data.moveAnimId = null;
+    data.rolling = false;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch (e) { /* 静默失败 */ }
+}
+
+function loadGame() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    // 基本校验
+    if (!data.players || !Array.isArray(data.players) || data.players.length !== 2) return false;
+    gameState = data;
+    gameState.state = STATE.ROLL_DICE;
+    gameState.rolling = false;
+    gameState.moveAnimId = null;
+    gameState.winner = null;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// ==================== 微信分享 ====================
+
+function shareToWechat() {
+  // 尝试调用微信 JS-SDK
+  if (typeof wx !== 'undefined' && typeof wx.ready === 'function') {
+    wx.ready(function() {
+      wx.updateAppMessageShareData({
+        title: '💕 情侣大富翁 - 和TA一起玩吧！',
+        desc: '双人轮流对战，购买地产，甜蜜机会卡，来一局吧！',
+        link: window.location.href,
+        imgUrl: '',
+        success: function() {
+          showToast('💚 分享配置成功，点击右上角分享给TA');
+        }
+      });
+      wx.updateTimelineShareData({
+        title: '💕 情侣大富翁 - 超好玩的情侣游戏！',
+        link: window.location.href,
+        imgUrl: '',
+        success: function() {}
+      });
+    });
+    showToast('💚 点击右上角「…」分享给TA');
+  } else {
+    // 降级：复制链接
+    const url = window.location.href;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(url).then(() => {
+        showToast('📋 链接已复制！发给TA一起玩吧 💕');
+      }).catch(() => {
+        showToast('💚 把页面链接发给TA一起玩吧！');
+      });
+    } else {
+      // 尝试用传统方式
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('📋 链接已复制！发给TA一起玩吧 💕'); }
+      catch (e) { showToast('💚 把页面链接发给TA一起玩吧！'); }
+      document.body.removeChild(ta);
+    }
+  }
+}
+
+// ==================== 规则面板 ====================
+
+function toggleRules() {
+  const panel = document.getElementById('rulesPanel');
+  panel.classList.toggle('show');
+}
+
+// ==================== Canvas 触摸/点击事件 ====================
+
+function getCanvasCellFromEvent(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / (Math.min(window.devicePixelRatio || 1, 2)) / rect.width;
+  const scaleY = canvas.height / (Math.min(window.devicePixelRatio || 1, 2)) / rect.height;
+  const mx = (e.clientX - rect.left) * scaleX;
+  const my = (e.clientY - rect.top) * scaleY;
+
+  for (let i = 0; i < 32; i++) {
+    const pos = cellPositions[i];
+    if (!pos) continue;
+    if (mx >= pos.x && mx <= pos.x + pos.w && my >= pos.y && my <= pos.y + pos.h) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function onCanvasMove(e) {
+  const idx = getCanvasCellFromEvent(e);
+  if (idx !== hoveredCell) {
+    hoveredCell = idx;
+    drawBoard(hoveredCell);
+  }
+}
+
+function onCanvasClick(e) {
+  const idx = getCanvasCellFromEvent(e);
+  if (idx >= 0) {
+    const cell = BOARD_CELLS[idx];
+    const owner = gameState.properties[idx];
+    let info = cell.emoji + ' ' + cell.name;
+    if (cell.price) {
+      info += ' | 💰' + cell.price;
+      if (owner !== undefined) {
+        info += ' | 归属：' + gameState.players[owner].emoji + gameState.players[owner].name;
+        info += ' | 租金：' + Math.floor(cell.price * cell.rentRate);
+      }
+    }
+    showToast(info, 2500);
+  }
+}
+
+// ==================== 窗口大小调整 ====================
+
+function handleResize() {
+  initCanvas();
+  drawBoard();
+}
+
+// ==================== 初始化 ====================
+
+function initGame() {
+  // 尝试加载存档
+  const hasSave = loadGame();
+  if (!hasSave) {
+    // 使用默认初始状态
+    updateDice(1, 1);
+  }
+
+  initCanvas();
+
+  // 事件绑定
+  canvas.addEventListener('mousemove', onCanvasMove, { passive: true });
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const touch = e.touches[0];
+    onCanvasMove(touch);
+  }, { passive: false });
+  canvas.addEventListener('click', onCanvasClick);
+  canvas.addEventListener('touchend', (e) => {
+    // 使用最后的触摸位置
+    if (e.changedTouches[0]) {
+      onCanvasClick(e.changedTouches[0]);
+    }
+  });
+  canvas.addEventListener('mouseleave', () => {
+    hoveredCell = -1;
+    drawBoard(-1);
+  });
+
+  window.addEventListener('resize', handleResize);
+  // orientationchange 用于移动端
+  window.addEventListener('orientationchange', () => {
+    setTimeout(handleResize, 300);
+  });
+
+  // 初始渲染
+  updatePlayerPanel();
+  drawBoard();
+
+  if (hasSave) {
+    setStatus('存档已恢复！' + gameState.players[gameState.currentPlayerIndex].emoji + ' '
+      + gameState.players[gameState.currentPlayerIndex].name + ' 继续掷骰子');
+    document.getElementById('btnRoll').disabled = false;
+  } else {
+    setStatus('新游戏！' + gameState.players[0].emoji + ' ' + gameState.players[0].name + ' 先掷骰子');
+  }
+
+  // 尝试微信 JS-SDK 配置
+  initWechatSDK();
+}
+
+/** 初始化微信 JS-SDK（使用通用配置） */
+function initWechatSDK() {
+  if (typeof wx === 'undefined') return;
+  // 尝试通过后端接口获取签名（这里使用测试模式，分享功能降级可用）
+  // 实际部署时需要后端提供签名接口
+  try {
+    wx.error(function(res) {
+      // 静默处理，不影响游戏
+      console.log('微信 JS-SDK 未配置完整，分享功能使用降级方案');
+    });
+  } catch(e) {}
+}
+
+// 页面加载完成后初始化
+document.addEventListener('DOMContentLoaded', initGame);
+
+// 页面卸载前保存
+window.addEventListener('beforeunload', () => {
+  // 如果不是游戏结束状态，保存进度
+  if (gameState.state !== STATE.GAME_OVER) {
+    saveGame();
+  }
+});
+
+// 移动端可见性变化时保存
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && gameState.state !== STATE.GAME_OVER) {
+    saveGame();
+  }
+});
+</script>
+
+</body>
+</html>
